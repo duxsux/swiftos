@@ -1,0 +1,3 @@
+GRUB_TIMEOUT=2
+GRUB_DISTRIBUTOR=SwiftOS
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 zswap.enabled=0"

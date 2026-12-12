@@ -1,0 +1,7 @@
+#!/bin/sh
+export XDG_CURRENT_DESKTOP=wayfire XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1 ADW_DEBUG_COLOR_SCHEME=prefer-dark
+# No 3D-capable GPU (or a VM): let Mesa render in software instead of failing
+if ! ls /dev/dri/renderD* >/dev/null 2>&1; then export WLR_RENDERER_ALLOW_SOFTWARE=1; fi
+export WLR_NO_HARDWARE_CURSORS=1
+exec wayfire > "$HOME/.wayfire.log" 2>&1

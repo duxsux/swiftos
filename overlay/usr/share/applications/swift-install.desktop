@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install SwiftOS
+Exec=swift-install
+Icon=system-software-install
+Categories=System;

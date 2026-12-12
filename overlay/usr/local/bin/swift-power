@@ -1,0 +1,4 @@
+#!/bin/sh
+case $(printf 'Lock\nSuspend\nRestart\nShut down\nLog out' | fuzzel --dmenu --lines 5 --width 18) in
+ Lock) swaylock -c 111526;; Suspend) systemctl suspend;; Restart) systemctl reboot;;
+ "Shut down") systemctl poweroff;; "Log out") pkill -x wayfire;; esac

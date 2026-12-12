@@ -1,0 +1,56 @@
+#!/bin/bash
+# Installs SwiftOS to a whole disk. ERASES the chosen disk.
+[ "$(id -u)" = 0 ] || exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR "$0" "$@"
+die(){ zenity --error --text="$1" 2>/dev/null; echo "ERROR: $1" >&2; exit 1; }
+live=$(findmnt -no SOURCE /run/live/medium); livedisk=$(lsblk -no PKNAME "$live" 2>/dev/null | head -1)
+if [ -z "$DISK" ]; then
+  mapfile -t rows < <(lsblk -dpno NAME,SIZE,MODEL,TYPE | awk -v l="/dev/$livedisk" '$NF=="disk" && $1!=l && $1!~/zram/ {n=$1;s=$2;$1=$2=$NF="";print n"\n"s"\n"($0)}')
+  [ ${#rows[@]} -gt 0 ] || die "No disk found to install to."
+  DISK=$(zenity --list --width=560 --height=300 --title="Install SwiftOS" --text="Choose a disk. EVERYTHING on it will be erased." --column=Disk --column=Size --column=Model "${rows[@]}") || exit 0
+  U=$(zenity --entry --title="Install SwiftOS" --text="Username (lowercase letters)") || exit 0
+  PW=$(zenity --password --title="Password for $U") || exit 0
+  PW2=$(zenity --password --title="Type the password again") || exit 0
+  [ "$PW" = "$PW2" ] || die "Passwords do not match."
+  TZN=$(timedatectl list-timezones | zenity --list --height=400 --title="Time zone" --text="Type to search" --column=Zone) || exit 0
+  zenity --question --width=360 --text="Erase ALL data on $DISK and install SwiftOS?" || exit 0
+fi
+[[ "$U" =~ ^[a-z][a-z0-9_-]{0,30}$ && "$U" != root ]] || die "Invalid username."
+[ -n "$PW" ] || die "Password cannot be empty."
+[ -b "$DISK" ] && [ "$DISK" != "/dev/$livedisk" ] || die "Invalid disk."
+[ "$(lsblk -bdno SIZE "$DISK")" -ge 12000000000 ] || die "Disk must be at least 12 GB."
+lsblk -no MOUNTPOINTS "$DISK" | grep -q . && die "That disk is in use. Unmount it first."
+do_install(){
+  set -e
+  T=/mnt/target; p=$DISK; [[ $DISK =~ [0-9]$ ]] && p=${DISK}p
+  wipefs -af "$DISK"; sgdisk -Z "$DISK"
+  sgdisk -n1:0:+1M -t1:ef02 -n2:0:+512M -t2:ef00 -n3:0:0 -t3:8300 "$DISK"; partprobe "$DISK"; udevadm settle
+  mkfs.vfat -F32 ${p}2; mkfs.ext4 -F -L swiftos ${p}3
+  mkdir -p $T; mount ${p}3 $T; mkdir -p $T/boot/efi; mount ${p}2 $T/boot/efi
+  echo "# Copying system (several minutes on a slow USB stick)"
+  rsync -aHAX /run/live/rootfs/filesystem.squashfs/ $T/
+  cat > $T/etc/fstab <<F
+UUID=$(blkid -s UUID -o value ${p}3) / ext4 noatime,commit=30 0 1
+UUID=$(blkid -s UUID -o value ${p}2) /boot/efi vfat umask=0077 0 1
+F
+  for d in dev proc sys; do mount --rbind /$d $T/$d; mount --make-rslave $T/$d; done
+  chroot $T userdel -r live 2>/dev/null || true
+  chroot $T useradd -m -s /bin/bash -G sudo,video,audio,netdev,plugdev,input "$U"
+  echo "$U:$PW" | chroot $T chpasswd
+  rm -f $T/etc/sudoers.d/live $T/usr/share/applications/swift-install.desktop
+  # installed system: real password login screen
+  printf '[terminal]\nvt = 1\n[default_session]\ncommand = "tuigreet --time --remember --greeting SwiftOS --cmd /usr/local/bin/swift-session"\nuser = "_greetd"\n' > $T/etc/greetd/config.toml
+  mkdir -p $T/var/cache/tuigreet; chroot $T chown _greetd:_greetd /var/cache/tuigreet
+  chroot $T apt-get -y purge live-boot live-boot-initramfs-tools >/dev/null 2>&1 || true
+  : > $T/etc/machine-id
+  ln -sf /usr/share/zoneinfo/${TZN:-UTC} $T/etc/localtime; echo "${TZN:-UTC}" > $T/etc/timezone
+  echo "# Setting up the bootloader"
+  chroot $T update-initramfs -u
+  chroot $T grub-install --target=i386-pc "$DISK"
+  chroot $T grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram
+  chroot $T update-grub
+  sync; umount -R $T
+}
+if [ -t 1 ] || [ -z "$WAYLAND_DISPLAY" ]; then do_install; rc=$?
+else do_install 2>/var/log/swift-install.log | tee -a /var/log/swift-install.log | zenity --progress --pulsate --auto-close --no-cancel --width=420 --text="Installing..."; rc=${PIPESTATUS[0]}; fi
+[ $rc = 0 ] || die "Install failed. See /var/log/swift-install.log"
+zenity --info --text="Done. Shut down, remove the USB stick, and boot." 2>/dev/null || echo INSTALL-OK

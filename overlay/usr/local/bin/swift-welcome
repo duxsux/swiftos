@@ -1,0 +1,4 @@
+#!/bin/sh
+[ -e "$HOME/.config/welcomed" ] && exit 0
+touch "$HOME/.config/welcomed"; sleep 3
+notify-send "Welcome to SwiftOS" "Super+Space: apps   Super+Tab: overview   Super+Enter: terminal" 2>/dev/null || true

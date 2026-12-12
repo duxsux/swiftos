@@ -1,0 +1,6 @@
+# Live USB: log straight in, and log back in if the session ever exits
+[terminal]
+vt = 1
+[default_session]
+command = "/usr/local/bin/swift-session"
+user = "live"
