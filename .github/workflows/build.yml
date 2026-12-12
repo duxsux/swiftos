@@ -1,0 +1,14 @@
+name: Build SwiftOS
+on: workflow_dispatch
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - run: sudo bash build.sh
+      - run: sudo cp /root/os/SwiftOS-1.0-x86_64.iso . && sudo chown $USER SwiftOS-1.0-x86_64.iso
+      - run: gh release create build-${{ github.run_number }} SwiftOS-1.0-x86_64.iso --title "SwiftOS build ${{ github.run_number }}"
+        env: { GH_TOKEN: "${{ github.token }}" }
